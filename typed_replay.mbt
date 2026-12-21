@@ -84,9 +84,7 @@ pub fn Model::replay_typed(
     }
     match trace.loop_start {
       None => {
-        if !self.fair.is_empty() || !self.justice.is_empty() {
-          fail(0, "liveness declarations require a lasso witness")
-        }
+        self.require_finite_safety()
         if trace.justice_index != None ||
           trace.bad_index < 0 ||
           trace.bad_index >= self.bad.length() {

@@ -54,15 +54,110 @@ fn json_values(value : Json, line : Int32) -> Array[UInt64] raise Failure {
 }
 
 ///|
+fn trace_integer(value : Json?) -> Int32 raise Failure {
+  let text = match value {
+    Some(Number(_, repr=Some(text))) => text
+    _ =>
+      raise Problem({ line: 0, message: "missing or invalid trace integer", })
+  }
+  let mut coefficient = 0
+  let mut zeros = 0
+  let mut fractional = false
+  let mut scale = 0
+  let mut exponent = 0
+  let mut in_exponent = false
+  let mut inverse = false
+  for digit in text {
+    match digit {
+      '.' => fractional = true
+      'e' | 'E' => in_exponent = true
+      '-' => inverse = in_exponent
+      '+' => ()
+      _ => {
+        let number = digit.to_int() - 48
+        if in_exponent {
+          if exponent <= text.length() + 5 {
+            exponent = exponent * 10 + number
+          }
+        } else {
+          if fractional {
+            scale -= 1
+          }
+          if number == 0 {
+            if coefficient != 0 {
+              zeros += 1
+            }
+          } else {
+            if zeros > 4 {
+              fail(0, "trace integer out of range")
+            }
+            for pending = 0; pending < zeros; pending = pending + 1 {
+              coefficient *= 10
+            }
+            zeros = 0
+            coefficient = coefficient * 10 + number
+            if coefficient > 10000 {
+              fail(0, "trace integer out of range")
+            }
+          }
+        }
+      }
+    }
+  }
+  if coefficient == 0 {
+    return 0
+  }
+  scale += zeros + (if inverse { -exponent } else { exponent })
+  if text[0] == '-' || scale < 0 || scale > 4 {
+    fail(0, "invalid trace integer")
+  }
+  for power = 0; power < scale; power = power + 1 {
+    coefficient *= 10
+  }
+  if coefficient > 10000 {
+    fail(0, "trace integer out of range")
+  }
+  coefficient
+}
+
+///|
+fn check_trace_depth(text : String) -> Unit raise Failure {
+  let mut depth = 0
+  let mut quoted = false
+  let mut escaped = false
+  for symbol in text {
+    if escaped {
+      escaped = false
+    } else if quoted && symbol == '\\' {
+      escaped = true
+    } else if symbol == '"' {
+      quoted = !quoted
+    } else if !quoted {
+      match symbol {
+        '[' | '{' => {
+          depth += 1
+          if depth > 8 {
+            fail(0, "trace JSON nesting budget exceeded")
+          }
+        }
+        ']' | '}' => depth -= 1
+        _ => ()
+      }
+    }
+  }
+}
+
+///|
 /// Parse bounded schema v1. Call Model::replay before trusting the trace.
 pub fn parse_trace(text : String) -> Result[Trace, Diagnostic] {
   try {
     if text.length() > 1000000 {
       fail(0, "trace JSON text budget exceeded")
     }
+    check_trace_depth(text)
     let value = @json.parse(
       text[:],
-      max_nesting_depth=8,
+      preserve_number_repr=true,
       reject_duplicate_keys=true,
     ) catch {
       _ => {
@@ -72,21 +167,10 @@ pub fn parse_trace(text : String) -> Result[Trace, Diagnostic] {
     }
     match value {
       Object(root) => {
-        if root.length() != 3 || root.get("version") != Some(Json::number(1.0)) {
+        if root.length() != 3 || trace_integer(root.get("version")) != 1 {
           fail(0, "unsupported trace schema")
         }
-        let bad_index = match root.get("bad_index") {
-          Some(Number(x, ..)) => {
-            if x < 0.0 || x > 10000.0 || x != x.to_int().to_double() {
-              fail(0, "invalid bad property index")
-            }
-            x.to_int()
-          }
-          _ => {
-            fail(0, "missing bad property index")
-            0
-          }
-        }
+        let bad_index = trace_integer(root.get("bad_index"))
         let raw = match root.get("frames") {
           Some(Array(a)) => a
           _ => {

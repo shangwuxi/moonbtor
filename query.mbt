@@ -39,6 +39,15 @@ pub fn Query::literals(
 }
 
 ///|
+fn Model::require_finite_safety(self : Model) -> Unit raise Failure {
+  if !self.fair.is_empty() || !self.justice.is_empty() {
+    fail(
+      0, "fair/justice models require lasso_query; finite reachability is not fair liveness",
+    )
+  }
+}
+
+///|
 /// Encode only the prefix through depth. Future constraints cannot erase a shorter bug.
 pub fn Model::query(
   self : Model,
@@ -54,11 +63,7 @@ pub fn Model::query(
     if bad_index < 0 || bad_index >= self.bad.length() {
       fail(0, "bad property index out of range")
     }
-    if !self.fair.is_empty() || !self.justice.is_empty() {
-      fail(
-        0, "fair/justice models require lasso_query; finite reachability is not fair liveness",
-      )
-    }
+    self.require_finite_safety()
     let mut bits = 0
     for node in self.nodes {
       bits += node.size()

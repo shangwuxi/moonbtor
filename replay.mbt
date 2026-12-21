@@ -11,6 +11,7 @@ pub(all) struct Trace {
 /// A missing init/next is nondeterministic; it is never silently filled with zero/hold.
 pub fn Model::replay(self : Model, trace : Trace) -> Result[Unit, Diagnostic] {
   try {
+    self.require_finite_safety()
     if trace.frames.is_empty() || trace.frames.length() > 65 {
       fail(0, "trace must have between one and 65 frames")
     }

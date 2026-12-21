@@ -18,10 +18,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install pinned official compiler and core at the pinned stable release
+      - name: Verify official MoonBit RC2 compiler and core archives
         shell: bash
         run: |
           bash tools/install-toolchain.sh "$RUNNER_TEMP/moonbtor-toolchain"
+          echo "MOON_HOME=$RUNNER_TEMP/moonbtor-toolchain" >> "$GITHUB_ENV"
           echo "MOON_TOOLCHAIN_ROOT=$RUNNER_TEMP/moonbtor-toolchain" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/moonbtor-toolchain/bin" >> "$GITHUB_PATH"
       - name: Regenerate independent oracles and inspect interfaces

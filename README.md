@@ -10,10 +10,10 @@ MoonBTOR 是用 MoonBit 实现的 BTOR2 状态模型执行与有界验证库。�
 
 ## 安装与环境
 
-模块：[`shangwuxi/moonbtor@0.3.2`](https://mooncakes.io/docs/shangwuxi/moonbtor)。要求 `moonc >= 0.10.22`，固定验收工具链 `moonc 0.10.22+124d61d05`、moon/moonrun `0.1.20261119`（MoonBit 1.0 RC 前工具链）。
+模块：[`shangwuxi/moonbtor@0.3.3`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.3)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc2+ca74ebe6d`、`moon` 和 `moonrun` `0.1.20261207`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
 
 ```sh
-moon add shangwuxi/moonbtor@0.3.2
+moon add shangwuxi/moonbtor@0.3.3
 ```
 
 在消费者 `moon.pkg` 导入：
@@ -67,6 +67,10 @@ fn main {
 |验证工具集成者输入状态模型及外部 SAT 结果|导出 DIMACS，逐子句核验完整赋值，解码输入/状态，再具体执行|可重放反例；`examples/export`、`examples/external`、`tools/z3_interop.py`|
 |教学或测试系统输入逐拍赋值或公平条件|具体求值与同步更新；或构建 fair/justice 闭环查询|累加器逐帧结果、篡改拒绝、0→1→0 公平闭环；`examples/simulate`、`examples/lasso`|
 
+### 如何核对存储器反例
+
+运行 `moon run examples/memory`。模型有四个初值为零的存储单元，每个单元两位。第 0 帧读不到非零值。第 0 帧写入非零数据后，第 1 帧读取同一地址就能触发 `bad`。示例将求得的反例写为 BTOR2 `sat` witness，再读回并逐帧比较，确认第 0 个性质在第 1 帧命中。最后只翻转读地址的一位，读取未写过的单元。此时 `bad` 为假，重放和见证写出都应拒绝该轨迹。外部 SAT 赋值解码后也执行同一组检查。
+
 ## 数据与 API
 
 ### 具体执行和类型
@@ -96,7 +100,7 @@ SAT 文本必须包含一行 `s SATISFIABLE` 和以 `0` 结束的 `v` 赋值，�
 
 `Model::read_witness(text)` 读取 BTOR2 `sat` 见证，按零基序号解析 `b`/`j` 声明、`#` 状态帧、`@` 输入帧、二进制值和单层数组索引，并复核初值、同步转移、约束、bad 命中及 justice/fair lasso。`Model::write_witness(trace)` 为可重放的有限 bad 轨迹或 justice lasso 写出对应文本。省略的自由值以零补全，不会搜索缺失赋值；读取时也接受 `[*]` 数组默认值扩展（不属于基本索引语法，不能假设所有工具都接受）。嵌套数组可执行和编码，但单层 `[index] value` 记录不能表示嵌套端口；需要读写此类端口记录时会明确报错。
 
-`Trace.to_json_string()` / `parse_trace()` 是另一个本项目 schema v1，仅服务非数组、至多 64 位无符号标量；十进制值精确保留。它不替代 BTOR2 witness。
+`Trace.to_json_string()` / `parse_trace()` 使用项目的 JSON schema v1，仅支持非数组、至多 64 位的无符号标量。端口值是十进制字符串；`version` 必须精确等于 1，`bad_index` 必须是 0 至 10000 的整数，重放时还会核对属性是否存在。`1.0` 或 `10e-1` 与 1 等价，`1.00000000000000001` 不能靠浮点舍入成为 1。标量 `replay` 与有限 `replay_typed` 都拒绝含 fair 或 justice 的模型，请改用 `lasso_query` 和闭环轨迹。JSON 轨迹不替代 BTOR2 witness。
 
 ## 标准语义与运行边界
 
