@@ -117,7 +117,9 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
         fail(line, "missing justice size")
       }
       let count = model_natural(w[2], line)
-      if count < 1 || count > limits.max_nodes {
+      // A group may reuse nodes. Bound the count before adding header fields;
+      // reference() charges any new complement against the node budget.
+      if count < 1 || count > w.length() - 3 {
         fail(line, "invalid justice size")
       }
       need(w, count + 3, line)

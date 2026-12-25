@@ -26,6 +26,7 @@ pub fn Model::check_typed(
       bad_index >= self.bad.length() {
       fail(0, "invalid bound or property index")
     }
+    self.require_finite_safety()
     limits.validate()
     for depth = 0; depth <= bound; depth = depth + 1 {
       let q = match self.query(depth, bad_index~, limits~) {

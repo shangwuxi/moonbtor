@@ -10,10 +10,10 @@ MoonBTOR 是用 MoonBit 实现的 BTOR2 状态模型执行与有界验证库。�
 
 ## 安装与环境
 
-模块：[`shangwuxi/moonbtor@0.3.5`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.5)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun` `0.1.20261218`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
+模块：[`shangwuxi/moonbtor@0.3.6`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.6)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun` `0.1.20261218`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
 
 ```sh
-moon add shangwuxi/moonbtor@0.3.5
+moon add shangwuxi/moonbtor@0.3.6
 ```
 
 在消费者 `moon.pkg` 导入：
@@ -95,7 +95,7 @@ SAT 文本必须包含一行 `s SATISFIABLE` 和以 `0` 结束的 `v` 赋值，�
 
 `lasso_query(depth, loop_start, justice_index=Some(0))` 要求末帧状态等于指定循环起始帧，循环区间 `[loop_start, depth)` 内每个 fair 及所选 justice 组的每项目标至少出现一次。`decode_typed` / `replay_typed` 验证闭环条件。
 
-**它寻找满足公平与 justice 条件的有限闭环，不是寻找 justice 违反，不是通用 LTL 或无界活性证明。** 含 fair/justice 的模型必须显式选择该接口，普通安全 query 拒绝，避免悄悄丢弃条件。
+**它寻找满足公平与 justice 条件的有限闭环，不是寻找 justice 违反，不是通用 LTL 或无界活性证明。** 含 fair/justice 的模型必须显式选择该接口，普通安全 `query`、`check` 和 `check_typed` 均返回 `Err`，避免悄悄丢弃条件。
 
 ### 轨迹格式
 

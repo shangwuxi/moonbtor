@@ -116,7 +116,9 @@ fn parse_bits(
     }
   }
   if negative {
-    if out[width - 1] && out.iter().take(width - 1).any(x => x) {
+    // btor2tools counts the sign of -0; only -1 fits a signed one-bit literal.
+    if (width == 1 && !out[0]) ||
+      (out[width - 1] && out.iter().take(width - 1).any(x => x)) {
       fail(line, "negative constant does not fit signed width")
     }
     return concrete_neg(out)

@@ -115,3 +115,72 @@ test "charge each synthetic complement once and report the first over-budget ref
   let repeated = source + "3 bad -2\n4 constraint -2\n5 output -2\n"
   assert_eq(@moonbtor.parse(repeated, limits=two).unwrap().node_count(), 2)
 }
+
+///|
+test "justice size counts references, not distinct value nodes" {
+  let limits = { ..@moonbtor.ParseLimits::default(), max_nodes: 1, }
+  let base = "1 sort bitvec 1\n2 one 1\n3 justice "
+  let m = @moonbtor.parse(base + "2 2 2", limits~).unwrap()
+  assert_eq(m.node_count(), 1)
+  assert_true(
+    m.lasso_query(1, 0, justice_index=Some(0)).unwrap().formula().solve()
+    is Satisfiable(_),
+  )
+  assert_true(
+    @moonbtor.parse(base + "2 2 -2", limits~)
+    is Err({ line: 3, message: "node budget exceeded", }),
+  )
+  assert_true(
+    @moonbtor.parse(base + "2147483647 2", limits~) is Err({ line: 3, .. }),
+  )
+}
+
+///|
+test "witness writer uses all 200000 lines and refuses one extra record" {
+  let m = @moonbtor.parse(
+    "1 sort bitvec 18\n2 sort bitvec 1\n3 sort array 1 2\n4 input 3 data\n5 one 2\n6 bad 5",
+  ).unwrap()
+  let bits = Array::makei(262144, i => i < 199995)
+  let trace : @moonbtor.TypedTrace = {
+    frames: [{ state: [], inputs: [bits], }],
+    bad_index: 0,
+    loop_start: None,
+    justice_index: None,
+  }
+  assert_true(m.replay_typed(trace) is Ok(_))
+  let text = m.write_witness(trace).unwrap()
+  assert_eq(text.length(), 199995 * 25 + 15)
+  bits[199995] = true
+  assert_true(
+    m.write_witness(trace)
+    is Err({ message: "witness output row budget exceeded", .. }),
+  )
+}
+
+///|
+test "finite safety wrappers report fair models as invalid, not out of budget" {
+  for obligation in ["4 fair 2", "4 justice 1 2"] {
+    let m = @moonbtor.parse("1 sort bitvec 1\n2 one 1\n3 bad 2\n" + obligation).unwrap()
+    guard m.query(0) is Err(problem) else {
+      fail("expected a lasso diagnostic")
+    }
+    assert_true(m.check(0) is Err(d) && d == problem)
+    assert_true(m.check_typed(0) is Err(d) && d == problem)
+  }
+}
+
+///|
+test "decimal negative zero requires a sign bit under btor2tools width rules" {
+  for literal in ["-0", "-00"] {
+    let row = "\n2 constd 1 " + literal
+    assert_true(
+      @moonbtor.parse("1 sort bitvec 1" + row) is Err({ line: 2, .. }),
+    )
+    assert_true(@moonbtor.parse("1 sort bitvec 2" + row) is Ok(_))
+  }
+  for literal in ["0", "-1", "1"] {
+    assert_true(
+      @moonbtor.parse("1 sort bitvec 1\n2 constd 1 " + literal) is Ok(_),
+    )
+  }
+}

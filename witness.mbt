@@ -69,6 +69,9 @@ fn witness_row(words : Array[String], line : Int32) -> WitnessRow raise Failure 
 }
 
 ///|
+const WITNESS_MAX_LINES = 200000
+
+///|
 fn parse_witness_text(text : String) -> WitnessText raise Failure {
   if text.length() > 8000000 {
     fail(0, "witness text budget exceeded")
@@ -83,7 +86,7 @@ fn parse_witness_text(text : String) -> WitnessText raise Failure {
   let mut line = 0
   for raw in physical_lines(text) {
     line += 1
-    if line > 200000 || raw.length() > 16384 {
+    if line > WITNESS_MAX_LINES || raw.length() > 16384 {
       fail(line, "witness line budget exceeded")
     }
     let words = tokens(raw.to_owned(), Anywhere)
@@ -531,7 +534,8 @@ pub fn Model::write_witness(
     for (target, _) in self.updates {
       next[target] = true
     }
-    let remaining = Ref(199800)
+    // sat, property, terminator and two section headers per emitted frame.
+    let remaining = Ref(WITNESS_MAX_LINES - 3 - 2 * limit)
     for t = 0; t < limit; t = t + 1 {
       let frame = trace.frames[t]
       out.write_string("#\{t}\n")

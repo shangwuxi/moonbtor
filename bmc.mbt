@@ -25,6 +25,7 @@ pub fn Model::check(
     if bad_index < 0 || bad_index >= self.bad.length() {
       fail(0, "bad property index out of range")
     }
+    self.require_finite_safety()
     limits.validate()
     for depth = 0; depth <= bound; depth = depth + 1 {
       let query = match self.query(depth, bad_index~, limits~) {
