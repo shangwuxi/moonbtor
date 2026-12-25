@@ -1,11 +1,45 @@
 ///|
-/// Strip comments before splitting ASCII grammar whitespace.
-fn tokens(line : String, comments~ : Bool = true) -> Array[String] {
+/// A final LF terminates the current line. Preserve blank lines and count
+/// a CR as content unless it is part of a CRLF pair.
+fn physical_lines(text : String) -> Iter[StringView] {
+  let mut rest = text[:]
+  Iter(fn() {
+    if rest.is_empty() {
+      return None
+    }
+    match rest.split_once("\n") {
+      Some((row, tail)) => {
+        rest = tail
+        Some(row.strip_suffix("\r").unwrap_or(row))
+      }
+      None => {
+        let last = rest
+        rest = ""
+        Some(last)
+      }
+    }
+  })
+}
+
+///|
+priv enum CommentRule {
+  AtBoundary
+  Anywhere
+  Disabled
+}
+
+///|
+/// A semicolon inside a BTOR2 symbol is data, not a comment marker.
+fn tokens(line : String, comments : CommentRule) -> Array[String] {
   let result : Array[String] = []
   let word = StringBuilder()
   for c in line {
-    if comments && c == ';' {
-      break
+    if c == ';' {
+      match comments {
+        Anywhere => break
+        AtBoundary if word.is_empty() => break
+        _ => ()
+      }
     }
     if c == ' ' || c == '\t' || c == '\r' {
       if !word.is_empty() {
@@ -36,6 +70,15 @@ fn natural(text : String, line : Int32) -> Int32 raise Failure {
     n = n * 10 + d
   }
   n
+}
+
+///|
+/// BTOR2 structure uses unpadded decimal numbers, unlike bit literals.
+fn model_natural(text : String, line : Int32) -> Int32 raise Failure {
+  if text.length() > 1 && text[0] == '0' {
+    fail(line, "leading zero in BTOR2 number")
+  }
+  natural(text, line)
 }
 
 ///|

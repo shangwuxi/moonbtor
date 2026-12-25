@@ -10,10 +10,10 @@ MoonBTOR 是用 MoonBit 实现的 BTOR2 状态模型执行与有界验证库。�
 
 ## 安装与环境
 
-模块：[`shangwuxi/moonbtor@0.3.4`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.4)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun` `0.1.20261218`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
+模块：[`shangwuxi/moonbtor@0.3.5`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.5)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun` `0.1.20261218`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
 
 ```sh
-moon add shangwuxi/moonbtor@0.3.4
+moon add shangwuxi/moonbtor@0.3.5
 ```
 
 在消费者 `moon.pkg` 导入：
@@ -110,6 +110,8 @@ SAT 文本必须包含一行 `s SATISFIABLE` 和以 `0` 结束的 `v` 赋值，�
 ## 标准语义与运行边界
 
 非嵌套数组 sort、读/写、数组 ite/eq/neq、数组 init/next；标准模算术、比较、移位、拼接/切片/扩展、旋转、除余及全部溢出谓词均有具体执行和 CNF 实现。除零、带符号最小值溢出、srem 与 smod 符号差异按 SMT 位向量语义处理。
+
+模型中的分号在行首或空白后开始注释。例如，`2 input 1 bus;ready ; 输入端口` 的端口名是 `bus;ready`。节点编号、引用、位宽等结构字段不能补前导零，`const 1 0001` 这样的位串仍按声明位宽解析。模型与见证都按实际行计数：LF 和 CRLF 不计入行长，末尾一个换行符不会额外消耗一行；空行和注释行仍占预算。
 
 默认解析位宽上限 4096，行长 16384；查询、重放和见证按全部帧累计节点展开位数（至多 1000000 位）与运算量（至多 20000000 工作单位）。乘法溢出检测按双倍操作数位宽估算；`observe_typed` 返回的输出副本另限合计 1000000 位，`step_typed` 只生成下一帧，不复制这些输出。另有节点、CNF、深度、DPLL 与 witness 文本/帧预算。大地址域/大乘除模型可解析但在执行或构建时明确拒绝。它们是资源保护，不是可求解规模承诺。浮点和无界证明尚未实现。详见[兼容矩阵](docs/compatibility.md)与[架构](docs/architecture.md)。
 

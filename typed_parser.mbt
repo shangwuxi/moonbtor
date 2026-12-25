@@ -27,7 +27,7 @@ fn sort_ref(
   text : String,
   line : Int32,
 ) -> ValueSort raise Failure {
-  match sorts.get(natural(text, line)) {
+  match sorts.get(model_natural(text, line)) {
     Some(s) => s
     None => raise Problem({ line, message: "unknown sort", })
   }
@@ -40,11 +40,12 @@ fn reference(
   ids : Map[Int32, Int32],
   nodes : Array[Node],
   line : Int32,
+  max_nodes : Int32,
 ) -> Int32 raise Failure {
   if text.length() == 0 || text[0] != '-' {
-    return lookup(ids, natural(text, line), line)
+    return lookup(ids, model_natural(text, line), line)
   }
-  let id = natural(text[1:].to_owned(), line)
+  let id = model_natural(text[1:].to_owned(), line)
   let source = lookup(ids, id, line)
   if nodes[source].sort.parts is Some(_) {
     fail(line, "array references cannot be complemented")
@@ -52,6 +53,9 @@ fn reference(
   match ids.get(-id) {
     Some(i) => i
     None => {
+      if nodes.length() >= max_nodes {
+        fail(line, "node budget exceeded")
+      }
       let n = nodes[source]
       let i = nodes.length()
       nodes.push({

@@ -39,23 +39,22 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
   let ids : Map[Int32, Int32] = Map([])
   let mut previous = 0
   let mut line = 0
-  for raw in text.split("\n") {
+  for raw in physical_lines(text) {
     line += 1
     if line > limits.max_lines {
       fail(line, "line budget exceeded")
     }
-    let raw = raw.to_owned()
     if raw.length() > limits.max_line_length {
       fail(line, "line length exceeded")
     }
-    let w = tokens(raw)
+    let w = tokens(raw.to_owned(), AtBoundary)
     if w.is_empty() {
       continue
     }
     if w.length() < 2 {
       fail(line, "missing instruction tag")
     }
-    let id = natural(w[0], line)
+    let id = model_natural(w[0], line)
     if id <= previous {
       fail(line, "node IDs must be positive and strictly increasing")
     }
@@ -64,7 +63,7 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
     if op == "sort" {
       if w.length() >= 4 && w[2] == "bitvec" {
         need(w, 4, line)
-        let width = natural(w[3], line)
+        let width = model_natural(w[3], line)
         if width < 1 || width > limits.max_width {
           fail(line, "bit-vector width outside parser resource limit")
         }
@@ -117,14 +116,14 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
       if w.length() < 3 {
         fail(line, "missing justice size")
       }
-      let count = natural(w[2], line)
+      let count = model_natural(w[2], line)
       if count < 1 || count > limits.max_nodes {
         fail(line, "invalid justice size")
       }
       need(w, count + 3, line)
       let group = []
       for j = 0; j < count; j = j + 1 {
-        let arg = reference(w[3 + j], ids, nodes, line)
+        let arg = reference(w[3 + j], ids, nodes, line, limits.max_nodes)
         if nodes[arg].sort.bit_width() != Some(1) {
           fail(line, "justice requires Boolean operands")
         }
@@ -135,7 +134,7 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
     }
     if op == "bad" || op == "constraint" || op == "output" || op == "fair" {
       need(w, 3, line)
-      let arg = reference(w[2], ids, nodes, line)
+      let arg = reference(w[2], ids, nodes, line, limits.max_nodes)
       if nodes[arg].sort.parts is Some(_) ||
         (op != "output" && nodes[arg].width != 1) {
         fail(line, "property must have width one")
@@ -158,8 +157,8 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
     let width = sort.leaf_width
     if op == "init" || op == "next" {
       need(w, 5, line)
-      let target = lookup(ids, natural(w[3], line), line)
-      let source = reference(w[4], ids, nodes, line)
+      let target = lookup(ids, model_natural(w[3], line), line)
+      let source = reference(w[4], ids, nodes, line, limits.max_nodes)
       let source_sort = nodes[source].sort
       let broadcast = match sort.parts {
         Some((_, element)) =>
@@ -298,10 +297,10 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
         fail(line, "missing operands")
       }
       for j = 0; j < arity; j = j + 1 {
-        args.push(reference(w[3 + j], ids, nodes, line))
+        args.push(reference(w[3 + j], ids, nodes, line, limits.max_nodes))
       }
       for j = 0; j < extra; j = j + 1 {
-        params.push(natural(w[3 + arity + j], line))
+        params.push(model_natural(w[3 + arity + j], line))
       }
       validate_typed_op(op, sort, args, params, nodes, line)
     }
@@ -334,9 +333,6 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
   }
   if nodes.is_empty() {
     fail(0, "model has no value nodes")
-  }
-  if nodes.length() > limits.max_nodes {
-    fail(line, "node budget exceeded")
   }
   {
     nodes,

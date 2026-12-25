@@ -81,12 +81,12 @@ fn parse_witness_text(text : String) -> WitnessText raise Failure {
   let mut rows : Array[WitnessRow] = []
   let mut mode = 0 // sat, claims, between sections, states, inputs, done
   let mut line = 0
-  for raw in text.split("\n") {
+  for raw in physical_lines(text) {
     line += 1
     if line > 200000 || raw.length() > 16384 {
       fail(line, "witness line budget exceeded")
     }
-    let words = tokens(raw.to_owned())
+    let words = tokens(raw.to_owned(), Anywhere)
     if words.is_empty() {
       continue
     }
