@@ -62,16 +62,28 @@ pub fn Formula::clause(self : Formula, index : Int32) -> Array[Int32]? {
 ///|
 priv struct Encoder {
   mut variables : Int32
+  mut remaining_work : Int32
   clauses : Array[Array[Int32]]
   limits : Limits
 }
 
 ///|
-fn Encoder::new(limits : Limits) -> Encoder raise Failure {
+fn Encoder::new(
+  limits : Limits,
+  remaining_work~ : Int32 = 20000000,
+) -> Encoder raise Failure {
   limits.validate()
-  let result = { variables: 1, clauses: [], limits, }
+  let result = { variables: 1, clauses: [], limits, remaining_work, }
   result.add_clause([1])
   result
+}
+
+///|
+fn Encoder::charge_stage(self : Encoder, width : Int32) -> Unit raise Failure {
+  if width > self.remaining_work {
+    fail(0, "arithmetic work budget exhausted")
+  }
+  self.remaining_work -= width
 }
 
 ///|

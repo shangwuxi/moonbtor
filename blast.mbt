@@ -9,7 +9,13 @@ fn Encoder::blast(
     return self.word(node.size())
   }
   if node.args.is_empty() {
-    return node.value_bits.map(x => if x { 1 } else { -1 })
+    return Array::makei(node.width, i => {
+      if node.constant_bit(i) {
+        1
+      } else {
+        -1
+      }
+    })
   }
   let a = values[node.args[0]]
   let b = if node.args.length() > 1 { values[node.args[1]] } else { [] }

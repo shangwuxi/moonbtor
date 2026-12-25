@@ -36,3 +36,26 @@ test "Tseitin gates have exactly the expected truth tables" {
     }
   }
 }
+
+///|
+test "barrel stages consume one shared work balance across operations" {
+  let e = Encoder::new(Limits::default(), remaining_work=15)
+  let data = [1, -1, -1, -1, -1]
+  let x = e.fresh()
+  let mixed = [x, 1, -1, 1, -1]
+  // Only the single symbolic rotate stage needs a mux. Both set high bits
+  // in the subsequent shift are represented by one saturation stage.
+  ignore(e.rotate_word(data, mixed, "rol"))
+  assert_eq(e.remaining_work, 10)
+  let y = e.fresh()
+  ignore(e.shift_word(data, [x, -1, -1, x, y], "srl"))
+  assert_eq(e.remaining_work, 0)
+  let exhausted = try {
+    ignore(e.rotate_word(data, mixed, "ror"))
+    false
+  } catch {
+    Problem(d) => d.message == "arithmetic work budget exhausted"
+  }
+  assert_true(exhausted)
+  assert_eq(e.rotate_word(data, [1, 1, 1, 1, 1], "rol"), [-1, 1, -1, -1, -1])
+}

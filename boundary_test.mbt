@@ -171,3 +171,212 @@ test "step only materializes state and inputs, without copying observation outpu
   let shared = Array::make(4096, false)
   assert_true(m.step_typed(f, Array::make(245, shared), [[false]]) is Err(_))
 }
+
+///|
+test "one-bit comparisons charge the full arrays and every retained frame" {
+  let src = StringBuilder()
+  src.write_string(
+    "1 sort bitvec 17\n2 sort bitvec 1\n3 sort array 1 2\n4 input 3\n5 input 3\n6 one 2\n7 bad 6\n",
+  )
+  let bits = Array::make(131072, false)
+  let frame : @moonbtor.TypedFrame = { state: [], inputs: [bits, bits], }
+  for i in 0..<151 {
+    if i == 75 {
+      let m = @moonbtor.parse(src.to_string()).unwrap()
+      assert_true(
+        m.replay_typed({
+          frames: [frame, frame],
+          bad_index: 0,
+          loop_start: None,
+          justice_index: None,
+        })
+        is Err(e) &&
+        e.message == "arithmetic work budget exhausted",
+      )
+    }
+    if i == 150 {
+      // (2 inputs + 150 comparisons) * 131072 + 1 = 19922945.
+      assert_eq(
+        @moonbtor.parse(src.to_string()).unwrap().observe_typed(frame).unwrap().bad,
+        [true],
+      )
+    }
+    let op = if i % 2 == 0 { "eq" } else { "neq" }
+    src.write_string("\{8+i} \{op} 2 4 5\n")
+  }
+  let m = @moonbtor.parse(src.to_string()).unwrap()
+  assert_true(
+    m.observe_typed(frame) is Err(e) &&
+    e.message == "arithmetic work budget exhausted",
+  )
+  assert_true(
+    m.query(0) is Err(e) && e.message == "arithmetic work budget exhausted",
+  )
+  assert_true(m.check_typed(0) is Ok(Unknown(_)))
+}
+
+///|
+test "symbolic reads charge each address domain before constructing either query" {
+  let src = StringBuilder()
+  src.write_string(
+    "1 sort bitvec 17\n2 sort bitvec 1\n3 sort array 1 2\n4 input 3\n5 zero 1\n6 one 2\n7 bad 6\n",
+  )
+  for i in 8..<160 {
+    src.write_string("\{i} read 2 4 5\n")
+  }
+  let m = @moonbtor.parse(src.to_string()).unwrap()
+  assert_true(
+    m.query(0) is Err(e) && e.message == "arithmetic work budget exhausted",
+  )
+  assert_true(
+    m.lasso_query(1, 0) is Err(e) &&
+    e.message == "arithmetic work budget exhausted",
+  )
+  // Concrete reads index just the selected bit.
+  assert_eq(
+    m
+    .observe_typed({ state: [], inputs: [Array::make(131072, false)], })
+    .unwrap().bad,
+    [true],
+  )
+}
+
+///|
+test "large literal parsing preserves high bits, sign extension and exact overflow" {
+  let zeros = "0".repeat(15000)
+  let prefix = "1 sort bitvec 65\n2 sort bitvec 1\n3 one 2\n4 bad 3\n"
+  let top = Array::makei(65, i => i == 64)
+  for
+    (op, digits, expected) in [
+      ("constd", zeros + "18446744073709551616", top),
+      ("constd", "-" + zeros + "18446744073709551616", top),
+      ("constd", "-3", Array::makei(65, i => i != 1)),
+      ("consth", zeros + "1Ffffffffffffffff", Array::make(65, true)),
+      ("const", "1" + "0".repeat(64), top),
+      ("constd", zeros, Array::make(65, false)),
+    ] {
+    let m = @moonbtor.parse(prefix + "5 \{op} 1 \{digits}\n6 output 5").unwrap()
+    assert_eq(m.observe_typed({ state: [], inputs: [], }).unwrap().outputs, [
+      expected,
+    ])
+    assert_eq(
+      m.query(0).unwrap().literals(0, 5).unwrap(),
+      expected.map(b => if b { 1 } else { -1 }),
+    )
+  }
+  for
+    literal in [
+      "constd 1 36893488147419103232",
+      "constd 1 -18446744073709551617",
+      "consth 1 20000000000000000",
+      "constd 1 " + zeros + "x1",
+    ] {
+    assert_true(
+      @moonbtor.parse(prefix + "5 " + literal) is Err(e) && e.line == 5,
+    )
+  }
+}
+
+///|
+test "maximum width constant barrel operations use all amount bits" {
+  let prefix = "1 sort bitvec 4096\n2 sort bitvec 1\n3 one 1\n4 ones 1\n5 one 2\n6 bad 5\n"
+  for
+    (op, data, hot) in [
+      ("sll", 3, -1),
+      ("srl", 4, -1),
+      ("sra", 4, -2),
+      ("rol", 3, 4095),
+      ("ror", 3, 1),
+    ] {
+    let m = @moonbtor.parse(prefix + "7 \{op} 1 \{data} 4\n8 output 7").unwrap()
+    let expected = Array::makei(4096, i => hot == -2 || i == hot)
+    assert_eq(
+      m.query(0).unwrap().literals(0, 7).unwrap(),
+      expected.map(b => if b { 1 } else { -1 }),
+    )
+    assert_eq(m.observe_typed({ state: [], inputs: [], }).unwrap().outputs, [
+      expected,
+    ])
+  }
+}
+
+///|
+test "mixed symbolic amount handles saturation and rotation modulo odd width" {
+  // The free low two bits select distances 16..19. 17 = 10001 in five bits.
+  let prefix = "1 sort bitvec 5\n2 sort bitvec 1\n3 const 1 10001\n4 input 1\n5 const 1 00011\n6 and 1 4 5\n7 const 1 10000\n8 or 1 6 7\n"
+  for
+    (op, answers) in [
+      ("sll", [0, 0, 0, 0]),
+      ("srl", [0, 0, 0, 0]),
+      ("sra", [31, 31, 31, 31]),
+      ("rol", [3, 6, 12, 24]),
+      ("ror", [24, 12, 6, 3]),
+    ] {
+    for j in 0..<4 {
+      let m = @moonbtor.parse(
+        prefix +
+        "9 \{op} 1 3 8\n10 constd 1 \{j}\n11 eq 2 4 10\n12 constraint 11\n13 constd 1 \{answers[j]}\n14 eq 2 9 13\n15 bad 14",
+      ).unwrap()
+      assert_true(m.check(0) is Ok(Counterexample(_)))
+      assert_true(m.query(0).unwrap().formula().solve() is Satisfiable(_))
+    }
+  }
+}
+
+///|
+test "large state lists keep init and next separate and reject late duplicates" {
+  let src = StringBuilder()
+  src.write_string("1 sort bitvec 1\n2 zero 1\n")
+  for i in 0..<6000 {
+    let id = 3 + i * 3
+    src.write_string(
+      "\{id} state 1\n\{id+1} init 1 \{id} 2\n\{id+2} next 1 \{id} \{id}\n",
+    )
+  }
+  let text = src.to_string()
+  assert_eq(@moonbtor.parse(text).unwrap().state_ports().length(), 6000)
+  for op in ["init", "next"] {
+    assert_true(
+      @moonbtor.parse(text + "18003 \{op} 1 18000 2") is Err(e) &&
+      e.line == 18003 &&
+      e.message == "duplicate init/next assignment",
+    )
+  }
+}
+
+///|
+test "downstream metadata distinguishes declaration ordinals, frames and clauses" {
+  let m = @moonbtor.parse(
+    "1 sort bitvec 1\n2 sort bitvec 3\n3 sort array 1 2\n4 input 3 mem\n5 input 1 flag\n6 bad 5",
+  ).unwrap()
+  assert_true(m.input_sort(-1) is None)
+  assert_true(m.input_sort(2) is None)
+  let mem = m.input_sort(0).unwrap()
+  assert_true(mem.bit_width() is None)
+  let (index, cell) = mem.array_parts().unwrap()
+  assert_eq(index.bit_width(), Some(1))
+  assert_eq(cell.bit_width(), Some(3))
+  assert_eq(mem.flattened_width(), Some(6))
+  assert_eq(m.input_sort(1).unwrap().bit_width(), Some(1))
+  for depth in [0, 1, 64] {
+    let q = m.query(depth).unwrap()
+    assert_eq(q.depth(), depth)
+    let f = q.formula()
+    // One true literal, then seven fresh input bits per frame. Only the
+    // constant and the final flag are constrained by unit clauses.
+    let last = 1 + 7 * (depth + 1)
+    assert_eq(f.variable_count(), last)
+    assert_eq(f.clause_count(), 2)
+    assert_eq(f.clause(0), Some([1]))
+    assert_eq(f.clause(1), Some([last]))
+    assert_eq(f.clause(2), None)
+    assert_eq(q.literals(depth, 5), Some([last]))
+    assert_eq(q.literals(depth + 1, 5), None)
+    let copy = f.clause(1).unwrap()
+    copy[0] = 0
+    assert_eq(f.clause(1), Some([last]))
+  }
+  let cycle = m.lasso_query(3, 1).unwrap()
+  assert_eq(cycle.depth(), 3)
+  assert_eq(cycle.formula().clause_count(), 1)
+}

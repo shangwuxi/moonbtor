@@ -59,12 +59,12 @@ pub fn Model::query(
     if depth < 0 || depth > 64 {
       fail(0, "query depth must be in 0..64")
     }
-    self.check_frame_budget(depth + 1)
+    let remaining_work = self.remaining_work(depth + 1, symbolic=true)
     if bad_index < 0 || bad_index >= self.bad.length() {
       fail(0, "bad property index out of range")
     }
     self.require_finite_safety()
-    let encoder = Encoder::new(limits)
+    let encoder = Encoder::new(limits, remaining_work~)
     let frames : Array[Array[Array[Int32]]] = []
     for t = 0; t <= depth; t = t + 1 {
       let values : Array[Array[Int32]] = []

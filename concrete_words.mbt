@@ -91,7 +91,7 @@ fn concrete_extend(
 ///|
 fn concrete_operation(node : Node, values : Array[Array[Bool]]) -> Array[Bool] {
   if node.args.is_empty() {
-    return node.value_bits.copy()
+    return Array::makei(node.width, i => node.constant_bit(i))
   }
   let a = values[node.args[0]]
   let w = a.length()

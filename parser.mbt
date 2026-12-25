@@ -29,6 +29,7 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
   let inputs : Array[Int32] = []
   let initial : Array[(Int32, Int32)] = []
   let updates : Array[(Int32, Int32)] = []
+  let assigned : Map[(Bool, Int32), Bool] = Map([])
   let bad : Array[Int32] = []
   let constraints : Array[Int32] = []
   let outputs : Array[Int32] = []
@@ -185,11 +186,11 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
         fail(line, "array scalar initialization requires a constant")
       }
       let list = if op == "init" { initial } else { updates }
-      for pair in list {
-        if pair.0 == target {
-          fail(line, "duplicate init/next assignment")
-        }
+      let key = (op == "init", target)
+      if assigned.get(key) is Some(_) {
+        fail(line, "duplicate init/next assignment")
       }
+      assigned[key] = true
       list.push((target, source))
       continue
     }
@@ -206,9 +207,7 @@ fn parse_inner(text : String, limits : ParseLimits) -> Model raise Failure {
         if sort.parts is Some(_) {
           fail(line, "constant must have bit-vector sort")
         }
-        value_bits = Array::makei(width, i => {
-          op == "ones" || (op == "one" && i == 0)
-        })
+        value_bits = if op == "one" { [true, false] } else { [op == "ones"] }
       }
     } else if op == "const" || op == "consth" || op == "constd" {
       count = 4

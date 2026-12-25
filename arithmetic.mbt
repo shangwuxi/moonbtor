@@ -80,21 +80,44 @@ fn Encoder::shift_word(
 ) -> Array[Int32] raise Failure {
   let width = a.length()
   let fill = if op == "sra" { a[width - 1] } else { -1 }
-  let mut result = a.copy()
-  for j = 0; j < amount.length(); j = j + 1 {
-    let distance = if j < 13 { 1 << j } else { 8192 }
-    let shifted = []
-    for i = 0; i < width; i = i + 1 {
-      let source = if op == "sll" { i - distance } else { i + distance }
-      shifted.push(
-        if source < 0 || source >= width {
-          fill
-        } else {
-          result[source]
-        },
-      )
+  // Any high bit alone saturates the shift. Combine them once rather than
+  // materializing another width-sized mux for each of them.
+  let mut high = -1
+  let mut stages = 0
+  while 1 << stages < width {
+    stages += 1
+  }
+  for j = stages; j < amount.length(); j = j + 1 {
+    if amount[j] == 1 {
+      return Array::make(width, fill)
     }
-    result = self.mux_word(amount[j], shifted, result)
+    high = self.or_gate(high, amount[j])
+  }
+  let mut result = a.copy()
+  for j = 0; j < stages; j = j + 1 {
+    let bit = amount[j]
+    if bit == -1 {
+      continue
+    }
+    self.charge_stage(width)
+    let distance = 1 << j
+    let shifted = Array::makei(width, i => {
+      let source = if op == "sll" { i - distance } else { i + distance }
+      if source < 0 || source >= width {
+        fill
+      } else {
+        result[source]
+      }
+    })
+    result = if bit == 1 {
+      shifted
+    } else {
+      self.mux_word(bit, shifted, result)
+    }
+  }
+  if high != -1 {
+    self.charge_stage(width)
+    return self.mux_word(high, Array::make(width, fill), result)
   }
   result
 }

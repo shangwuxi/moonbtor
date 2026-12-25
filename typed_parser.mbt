@@ -90,7 +90,11 @@ fn parse_bits(
   if text.length() == start {
     fail(line, "empty constant")
   }
-  let out = Array::make(width, false)
+  // Fold at most 28 bits at once. Even carry + factor fits in Int32.
+  // Keep only significant bits: a long prefix of zeros costs no word scans.
+  let out : Array[Bool] = []
+  let mut factor = 1
+  let mut chunk = 0
   for j = start; j < text.length(); j = j + 1 {
     let c = text[j].to_int()
     let d = if c >= 48 && c <= 57 {
@@ -105,25 +109,43 @@ fn parse_bits(
     if d < 0 || d >= base {
       fail(line, "invalid constant digit")
     }
-    let mut carry = d
-    for i = 0; i < width; i = i + 1 {
-      carry += if out[i] { base } else { 0 }
-      out[i] = carry % 2 == 1
-      carry /= 2
-    }
-    if carry != 0 {
-      fail(line, "constant does not fit declared width")
+    factor *= base
+    chunk = chunk * base + d
+    if factor >= 100000000 || j + 1 == text.length() {
+      let mut carry = chunk
+      for i = 0; i < out.length(); i = i + 1 {
+        carry += if out[i] { factor } else { 0 }
+        out[i] = carry % 2 == 1
+        carry /= 2
+      }
+      while carry != 0 {
+        if out.length() == width {
+          fail(line, "constant does not fit declared width")
+        }
+        out.push(carry % 2 == 1)
+        carry /= 2
+      }
+      factor = 1
+      chunk = 0
     }
   }
   if negative {
-    // btor2tools counts the sign of -0; only -1 fits a signed one-bit literal.
-    if (width == 1 && !out[0]) ||
-      (out[width - 1] && out.iter().take(width - 1).any(x => x)) {
+    // The only full-width negative magnitude that fits is the signed minimum.
+    // btor2tools also counts the sign of -0 when width is one.
+    if (width == 1 && out.is_empty()) ||
+      (out.length() == width && out.iter().take(width - 1).any(x => x)) {
       fail(line, "negative constant does not fit signed width")
     }
-    return concrete_neg(out)
   }
-  out
+  // Preserve one extension bit unless the entire declared word is present.
+  if out.length() < width {
+    out.push(false)
+  }
+  if negative {
+    concrete_neg(out)
+  } else {
+    out
+  }
 }
 
 ///|

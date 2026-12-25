@@ -60,15 +60,32 @@ fn Encoder::rotate_word(
 ) -> Array[Int32] raise Failure {
   let w = a.length()
   let mut distance = 1 % w
+  let mut fixed = 0
   let mut result = a.copy()
+  // Rotations commute. Collapse all fixed stages into a single permutation;
+  // for power-of-two widths high amount bits have zero distance.
   for bit in b {
-    let shifted = Array::makei(w, i => {
-      result[(if op == "rol" { i - distance + w } else { i + distance }) % w]
-    })
-    result = self.mux_word(bit, shifted, result)
+    if distance == 0 {
+      break
+    }
+    if bit == 1 {
+      fixed = (fixed + distance) % w
+    } else if bit != -1 {
+      self.charge_stage(w)
+      let shifted = Array::makei(w, i => {
+        result[(if op == "rol" { i - distance + w } else { i + distance }) % w]
+      })
+      result = self.mux_word(bit, shifted, result)
+    }
     distance = distance * 2 % w
   }
-  result
+  if fixed == 0 {
+    result
+  } else {
+    Array::makei(w, i => {
+      result[(if op == "rol" { i - fixed + w } else { i + fixed }) % w]
+    })
+  }
 }
 
 ///|

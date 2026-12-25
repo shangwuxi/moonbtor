@@ -26,9 +26,19 @@ priv struct Node {
   sort : ValueSort
   args : Array[Int32]
   params : Array[Int32]
+  // Compact literal, extended by repeating its last bit to the declared width.
   value_bits : Array[Bool]
   symbol : String
   input_dependent : Bool
+}
+
+///|
+fn Node::constant_bit(self : Node, i : Int32) -> Bool {
+  self.value_bits[if i < self.value_bits.length() {
+    i
+  } else {
+    self.value_bits.length() - 1
+  }]
 }
 
 ///|
@@ -223,6 +233,17 @@ fn Model::check_frame_budget(
   self : Model,
   frames : Int32,
 ) -> Unit raise Failure {
+  ignore(self.remaining_work(frames, symbolic=false))
+}
+
+///|
+/// Reserve static work for all frames. Only symbolic barrel stages depend on
+/// the actual literals after constant propagation; charge those in the encoder.
+fn Model::remaining_work(
+  self : Model,
+  frames : Int32,
+  symbolic~ : Bool,
+) -> Int32 raise Failure {
   let mut work = 0L
   let mut bits = 0
   for n in self.nodes {
@@ -239,6 +260,25 @@ fn Model::check_frame_budget(
         widened * widened * 4L
       }
       "mul" | "udiv" | "urem" | "sdiv" | "srem" | "smod" => size * size * 4L
+      "eq"
+      | "neq"
+      | "redand"
+      | "redor"
+      | "redxor"
+      | "ult"
+      | "ulte"
+      | "ugt"
+      | "ugte"
+      | "slt"
+      | "slte"
+      | "sgt"
+      | "sgte"
+      | "sdivo"
+      | "saddo"
+      | "uaddo"
+      | "ssubo"
+      | "usubo" => self.nodes[n.args[0]].size().to_int64()
+      "read" if symbolic => self.nodes[n.args[0]].size().to_int64()
       _ => size
     }
     work += cost
@@ -246,4 +286,5 @@ fn Model::check_frame_budget(
       fail(0, "arithmetic work budget exhausted")
     }
   }
+  20000000 - work.to_int() * frames
 }

@@ -13,7 +13,7 @@ pub fn Model::lasso_query(
     if depth < 1 || depth > 64 || loop_start < 0 || loop_start >= depth {
       fail(0, "invalid lasso depth or start")
     }
-    self.check_frame_budget(depth + 1)
+    let remaining_work = self.remaining_work(depth + 1, symbolic=true)
     let goals = self.fair.copy()
     match justice_index {
       None => ()
@@ -26,7 +26,7 @@ pub fn Model::lasso_query(
         }
       }
     }
-    let encoder = Encoder::new(limits)
+    let encoder = Encoder::new(limits, remaining_work~)
     let frames : Array[Array[Array[Int32]]] = []
     for t = 0; t <= depth; t = t + 1 {
       let values = []
