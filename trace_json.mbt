@@ -1,5 +1,44 @@
 ///|
-/// Versioned MoonBTOR JSON witness format, distinct from the BTOR2 witness standard.
+/// Export a trace only if it fits the same schema and resource limits as parse_trace.
+/// Model-specific constraints and port shapes still require Model::replay.
+pub fn Trace::try_to_json_string(self : Trace) -> Result[String, Diagnostic] {
+  try {
+    if self.bad_index < 0 || self.bad_index > 10000 {
+      fail(0, "trace integer out of range")
+    }
+    if self.frames.is_empty() || self.frames.length() > 65 {
+      fail(0, "trace must have one to 65 frames")
+    }
+    // Count the quoted values before building the JSON tree. The final
+    // string check also includes the field names, brackets and separators.
+    let mut remaining = 1000000
+    for i = 0; i < self.frames.length(); i = i + 1 {
+      let frame = self.frames[i]
+      for values in [frame.state, frame.inputs] {
+        if values.length() > 10000 {
+          fail(i + 1, "too many trace port values")
+        }
+        for value in values {
+          remaining -= value.to_string().length() + 2
+          if remaining < 0 {
+            fail(0, "trace JSON text budget exceeded")
+          }
+        }
+      }
+    }
+    let text = self.to_json_string()
+    if text.length() > 1000000 {
+      fail(0, "trace JSON text budget exceeded")
+    }
+    Ok(text)
+  } catch {
+    Problem(d) => Err(d)
+  }
+}
+
+///|
+/// Unchecked compatibility encoder for traces known to fit schema v1.
+/// Prefer try_to_json_string for model-generated or user-supplied traces.
 /// Values are decimal strings to preserve exact integer semantics in every consumer.
 pub fn Trace::to_json_string(self : Trace) -> String {
   let frames : Array[Json] = self.frames.map(frame => {

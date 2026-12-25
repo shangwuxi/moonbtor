@@ -294,25 +294,22 @@ pub fn Model::read_witness(
   try {
     let parsed = parse_witness_text(text)
     let count = parsed.frames.length()
-    let mut bits = 0
-    self.check_work_budget(count)
-    for n in self.nodes {
-      bits += n.size()
-      if bits > 1000000 / count {
-        fail(0, "witness frame allocation budget exhausted")
-      }
-    }
+    // Include the closing duplicate needed to replay a justice witness.
+    self.check_frame_budget(
+      if parsed.justice.is_empty() {
+        count
+      } else {
+        count + 1
+      },
+    )
     if parsed.bad.any(i => i >= self.bad.length()) ||
       parsed.justice.any(i => i >= self.justice.length()) {
       fail(0, "witness property ordinal out of range")
     }
     let start_sources : Map[Int32, Int32] = Map([])
-    let next_sources : Map[Int32, Int32] = Map([])
+    let next_sources = self.next_sources()
     for (target, source) in self.initial {
       start_sources[target] = source
-    }
-    for (target, source) in self.updates {
-      next_sources[target] = source
     }
     let frames = []
     let evaluations : Array[Array[Array[Bool]]] = []
@@ -500,17 +497,7 @@ pub fn Model::write_witness(
 ) -> Result[String, Diagnostic] {
   try {
     let count = trace.frames.length()
-    if count < 1 || count > 65 {
-      fail(0, "invalid witness frame count")
-    }
-    self.check_work_budget(count)
-    let mut bits = 0
-    for n in self.nodes {
-      bits += n.size()
-      if bits > 1000000 / count {
-        fail(0, "witness frame allocation budget exhausted")
-      }
-    }
+    // replay_typed checks the frame count, cumulative work and allocation.
     match self.replay_typed(trace) {
       Ok(_) => ()
       Err(d) => raise Problem(d)

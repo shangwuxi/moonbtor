@@ -55,9 +55,17 @@ pub fn Model::replay_typed(
 ) -> Result[Unit, Diagnostic] {
   try {
     let length = trace.frames.length()
-    if length < 1 || length > 65 {
-      fail(0, "trace must have between one and 65 frames")
+    // An external justice witness may contain @0..@64 and an implicit
+    // closing edge. Only its typed representation needs the extra state.
+    let limit = if trace.loop_start is Some(_) && trace.justice_index is Some(_) {
+      66
+    } else {
+      65
     }
+    if length < 1 || length > limit {
+      fail(0, "trace must have between one and \{limit} frames")
+    }
+    self.check_frame_budget(length)
     let all : Array[Array[Array[Bool]]] = []
     for t = 0; t < length; t = t + 1 {
       let values = self.typed_values(trace.frames[t])
@@ -140,20 +148,19 @@ pub fn Model::step_typed(
   free_next : Array[Array[Bool]],
 ) -> Result[TypedFrame, Diagnostic] {
   try {
-    let obs = match self.observe_typed(frame) {
-      Ok(o) => o
-      Err(d) => raise Problem(d)
-    }
+    // A step does not request any outputs. Do not materialize an observation.
+    let values = self.typed_values(frame)
+    let updates = self.next_sources()
     let state = []
     let mut used = 0
-    for value in obs.next_state {
-      match value {
-        Some(v) => state.push(v.copy())
+    for target in self.states {
+      match updates.get(target) {
+        Some(source) => state.push(values[source])
         None => {
           if used >= free_next.length() {
             fail(0, "missing nondeterministic next value")
           }
-          state.push(free_next[used].copy())
+          state.push(free_next[used])
           used += 1
         }
       }
@@ -161,9 +168,13 @@ pub fn Model::step_typed(
     if used != free_next.length() {
       fail(0, "extra nondeterministic next values")
     }
-    let result : TypedFrame = { state, inputs: next_inputs.map(x => x.copy()), }
-    ignore(self.typed_values(result))
-    Ok(result)
+    // typed_values checks count and width before copying each port. Use its
+    // independent copies rather than duplicating unvalidated caller arrays.
+    let next = self.typed_values({ state, inputs: next_inputs, })
+    Ok({
+      state: self.states.map(i => next[i]),
+      inputs: self.inputs.map(i => next[i]),
+    })
   } catch {
     Problem(d) => Err(d)
   }

@@ -50,15 +50,8 @@ pub fn Model::observe(
 ) -> Result[Observation, Diagnostic] {
   try {
     let values = self.values(frame)
-    let next_state : Array[UInt64?] = self.states.map(s => {
-      let mut found = None
-      for (target, source) in self.updates {
-        if target == s {
-          found = Some(values[source])
-        }
-      }
-      found
-    })
+    let updates = self.next_sources()
+    let next_state = self.states.map(s => updates.get(s).map(i => values[i]))
     Ok({
       next_state,
       outputs: self.outputs.map(i => values[i]),

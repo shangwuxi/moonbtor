@@ -1,12 +1,12 @@
 ///|
 /// An exact-frame bad-state query, retaining the map needed to decode SAT models.
-pub struct Query {
-  priv formula : Formula
-  priv frames : Array[Array[Array[Int32]]]
-  priv model : Model
-  priv bad_index : Int32
-  priv loop_start : Int32?
-  priv justice_index : Int32?
+struct Query {
+  formula : Formula
+  frames : Array[Array[Array[Int32]]]
+  model : Model
+  bad_index : Int32
+  loop_start : Int32?
+  justice_index : Int32?
 }
 
 ///|
@@ -59,21 +59,11 @@ pub fn Model::query(
     if depth < 0 || depth > 64 {
       fail(0, "query depth must be in 0..64")
     }
-    self.check_work_budget(depth + 1)
+    self.check_frame_budget(depth + 1)
     if bad_index < 0 || bad_index >= self.bad.length() {
       fail(0, "bad property index out of range")
     }
     self.require_finite_safety()
-    let mut bits = 0
-    for node in self.nodes {
-      bits += node.size()
-      if bits > 1000000 / (depth + 1) {
-        fail(0, "frame bit allocation budget exhausted")
-      }
-    }
-    if bits > 1000000 / (depth + 1) {
-      fail(0, "frame bit allocation budget exhausted")
-    }
     let encoder = Encoder::new(limits)
     let frames : Array[Array[Array[Int32]]] = []
     for t = 0; t <= depth; t = t + 1 {

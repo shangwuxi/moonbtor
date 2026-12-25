@@ -14,7 +14,7 @@ fn main {
     }
     assert_eq(third.state, [5UL])
     assert_eq(m.observe(third).unwrap().outputs, [5UL])
-    let restored = @moonbtor.parse_trace(trace.to_json_string()).unwrap()
+    let restored = @moonbtor.parse_trace(trace.try_to_json_string().unwrap()).unwrap()
     assert_true(m.replay(restored) is Ok(_))
     assert_true(m.replay({ frames: [first, third], bad_index: 0, }) is Err(_))
     println("simulate: [0,2,5]; JSON replay passed; skipped frame rejected")

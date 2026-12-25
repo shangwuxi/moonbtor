@@ -10,7 +10,7 @@ fn main {
       Counterexample(trace) => {
         assert_eq(trace.frames.map(f => f.state[0]), [0UL, 1UL, 2UL, 3UL])
         assert_true(model.replay(trace) is Ok(_))
-        println(trace.to_json_string())
+        println(trace.try_to_json_string().unwrap())
         println("counter: shortest bad frame = 3; independent replay passed")
       }
       _ => abort("counterexample expected")

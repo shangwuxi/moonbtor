@@ -15,17 +15,10 @@ fn Model::typed_values(
   frame : TypedFrame,
   initialize~ : Bool = false,
 ) -> Array[Array[Bool]] raise Failure {
-  self.check_work_budget(1)
+  self.check_frame_budget(1)
   if frame.state.length() != self.states.length() ||
     frame.inputs.length() != self.inputs.length() {
     fail(0, "state/input assignment count mismatch")
-  }
-  let mut total = 0
-  for n in self.nodes {
-    total += n.size()
-    if total > 1000000 {
-      fail(0, "concrete frame allocation budget exhausted")
-    }
   }
   let result : Array[Array[Bool]] = Array::makei(self.nodes.length(), _ => [])
   for
@@ -72,20 +65,32 @@ fn Model::typed_values(
 }
 
 ///|
+fn Model::next_sources(self : Model) -> Map[Int32, Int32] {
+  let updates : Map[Int32, Int32] = Map([])
+  for (target, source) in self.updates {
+    updates[target] = source
+  }
+  updates
+}
+
+///|
 pub fn Model::observe_typed(
   self : Model,
   frame : TypedFrame,
 ) -> Result[TypedObservation, Diagnostic] {
   try {
-    let values = self.typed_values(frame)
-    let next_state : Array[Array[Bool]?] = self.states.map(s => {
-      let mut result = None
-      for (target, source) in self.updates {
-        if target == s {
-          result = Some(values[source].copy())
-        }
+    // Repeated output references each return an independent, mutable copy.
+    let mut output_bits = 0
+    for i in self.outputs {
+      output_bits += self.nodes[i].size()
+      if output_bits > 1000000 {
+        fail(0, "output bit allocation budget exhausted")
       }
-      result
+    }
+    let values = self.typed_values(frame)
+    let updates = self.next_sources()
+    let next_state = self.states.map(s => {
+      updates.get(s).map(i => values[i].copy())
     })
     Ok({
       next_state,

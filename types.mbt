@@ -33,17 +33,17 @@ priv struct Node {
 
 ///|
 /// An immutable validated model. No mutable internal arrays are returned.
-pub struct Model {
-  priv nodes : Array[Node]
-  priv states : Array[Int32]
-  priv inputs : Array[Int32]
-  priv initial : Array[(Int32, Int32)]
-  priv updates : Array[(Int32, Int32)]
-  priv bad : Array[Int32]
-  priv constraints : Array[Int32]
-  priv outputs : Array[Int32]
-  priv fair : Array[Int32]
-  priv justice : Array[Array[Int32]]
+struct Model {
+  nodes : Array[Node]
+  states : Array[Int32]
+  inputs : Array[Int32]
+  initial : Array[(Int32, Int32)]
+  updates : Array[(Int32, Int32)]
+  bad : Array[Int32]
+  constraints : Array[Int32]
+  outputs : Array[Int32]
+  fair : Array[Int32]
+  justice : Array[Array[Int32]]
 }
 
 ///|
@@ -159,11 +159,11 @@ fn Node::size(self : Node) -> Int32 raise Failure {
 
 ///|
 /// A structural BTOR2 sort, with arrays in unsigned flattened index order.
-pub struct ValueSort {
-  priv key : Int32
-  priv leaf_width : Int32
-  priv flat_bits : Int32
-  priv parts : (ValueSort, ValueSort)?
+struct ValueSort {
+  key : Int32
+  leaf_width : Int32
+  flat_bits : Int32
+  parts : (ValueSort, ValueSort)?
 }
 
 ///|
@@ -217,13 +217,28 @@ fn Node::index_width(self : Node) -> Int32 {
 }
 
 ///|
-fn Model::check_work_budget(self : Model, frames : Int32) -> Unit raise Failure {
+/// Callers validate the (positive) frame count before budgeting. Charge the
+/// full retained trace before allocating any frame or constructing a CNF.
+fn Model::check_frame_budget(
+  self : Model,
+  frames : Int32,
+) -> Unit raise Failure {
   let mut work = 0L
+  let mut bits = 0
   for n in self.nodes {
-    let size = n.size().to_int64()
+    let width = n.size()
+    bits += width
+    if bits > 1000000 / frames {
+      fail(0, "frame bit allocation budget exhausted")
+    }
+    let size = width.to_int64()
     let cost = match n.op {
-      "mul" | "umulo" | "smulo" | "udiv" | "urem" | "sdiv" | "srem" | "smod" =>
-        size * size * 4L
+      "umulo" | "smulo" => {
+        // A one-bit result still requires a full product of widened operands.
+        let widened = self.nodes[n.args[0]].size().to_int64() * 2L
+        widened * widened * 4L
+      }
+      "mul" | "udiv" | "urem" | "sdiv" | "srem" | "smod" => size * size * 4L
       _ => size
     }
     work += cost

@@ -13,7 +13,7 @@ pub fn Model::lasso_query(
     if depth < 1 || depth > 64 || loop_start < 0 || loop_start >= depth {
       fail(0, "invalid lasso depth or start")
     }
-    self.check_work_budget(depth + 1)
+    self.check_frame_budget(depth + 1)
     let goals = self.fair.copy()
     match justice_index {
       None => ()
@@ -24,13 +24,6 @@ pub fn Model::lasso_query(
         for goal in self.justice[j] {
           goals.push(goal)
         }
-      }
-    }
-    let mut bits = 0
-    for node in self.nodes {
-      bits += node.size()
-      if bits > 1000000 / (depth + 1) {
-        fail(0, "frame bit allocation budget exhausted")
       }
     }
     let encoder = Encoder::new(limits)

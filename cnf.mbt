@@ -34,9 +34,9 @@ fn Limits::validate(self : Limits) -> Unit raise Failure {
 
 ///|
 /// Immutable CNF: variables are numbered 1..variable_count; zero is not a literal.
-pub struct Formula {
-  priv variables : Int32
-  priv clauses : Array[Array[Int32]]
+struct Formula {
+  variables : Int32
+  clauses : Array[Array[Int32]]
 }
 
 ///|

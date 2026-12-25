@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify official MoonBit RC2 compiler and core archives
+      - name: Verify official MoonBit RC3 compiler and core archives
         shell: bash
         run: |
           bash tools/install-toolchain.sh "$RUNNER_TEMP/moonbtor-toolchain"

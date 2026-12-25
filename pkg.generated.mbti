@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "shangwuxi/moonbtor"
 
 import {
@@ -27,9 +27,7 @@ pub fn Diagnostic::equal(Self, Self) -> Bool
 pub fn Diagnostic::not_equal(Self, Self) -> Bool
 pub fn Diagnostic::to_repr(Self) -> @debug.Repr
 
-pub struct Formula {
-  // private fields
-}
+type Formula
 pub fn Formula::accepts(Self, Array[Bool]) -> Bool
 pub fn Formula::clause(Self, Int32) -> Array[Int32]?
 pub fn Formula::clause_count(Self) -> Int32
@@ -59,9 +57,7 @@ pub fn Limits::equal(Self, Self) -> Bool
 pub fn Limits::not_equal(Self, Self) -> Bool
 pub fn Limits::to_repr(Self) -> @debug.Repr
 
-pub struct Model {
-  // private fields
-}
+type Model
 pub fn Model::bad_count(Self) -> Int32
 pub fn Model::check(Self, Int32, bad_index? : Int32, limits? : Limits) -> Result[Verdict, Diagnostic]
 pub fn Model::check_typed(Self, Int32, bad_index? : Int32, limits? : Limits) -> Result[TypedVerdict, Diagnostic]
@@ -116,9 +112,7 @@ pub fn Port::equal(Self, Self) -> Bool
 pub fn Port::not_equal(Self, Self) -> Bool
 pub fn Port::to_repr(Self) -> @debug.Repr
 
-pub struct Query {
-  // private fields
-}
+type Query
 pub fn Query::decode(Self, Array[Bool]) -> Result[Trace, Diagnostic]
 pub fn Query::decode_typed(Self, Array[Bool]) -> Result[TypedTrace, Diagnostic]
 pub fn Query::depth(Self) -> Int32
@@ -144,6 +138,7 @@ pub fn Trace::equal(Self, Self) -> Bool
 pub fn Trace::not_equal(Self, Self) -> Bool
 pub fn Trace::to_json_string(Self) -> String
 pub fn Trace::to_repr(Self) -> @debug.Repr
+pub fn Trace::try_to_json_string(Self) -> Result[String, Diagnostic]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TypedFrame {
@@ -199,9 +194,7 @@ pub fn TypedVerdict::equal(Self, Self) -> Bool
 pub fn TypedVerdict::not_equal(Self, Self) -> Bool
 pub fn TypedVerdict::to_repr(Self) -> @debug.Repr
 
-pub struct ValueSort {
-  // private fields
-}
+type ValueSort
 pub fn ValueSort::array_parts(Self) -> (Self, Self)?
 pub fn ValueSort::bit_width(Self) -> Int32?
 pub fn ValueSort::flattened_width(Self) -> Int32?

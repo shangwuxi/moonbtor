@@ -63,3 +63,36 @@ test "versioned trace JSON roundtrips and rejects corrupt schema" {
     assert_true(@moonbtor.parse_trace(bad) is Err(_))
   }
 }
+
+///|
+test "checked JSON export roundtrips at v1 limits and refuses out-of-domain traces" {
+  let frame : @moonbtor.Frame = {
+    state: [0UL],
+    inputs: [18446744073709551615UL],
+  }
+  let t : @moonbtor.Trace = {
+    frames: Array::make(65, frame),
+    bad_index: 10000,
+  }
+  let text = t.try_to_json_string().unwrap()
+  assert_eq(text, t.to_json_string())
+  assert_eq(@moonbtor.parse_trace(text).unwrap(), t)
+  for property in [-1, 10001] {
+    let invalid = { ..t, bad_index: property, }
+    assert_true(invalid.try_to_json_string() is Err(_))
+  }
+  for count in [0, 66] {
+    let invalid = { ..t, frames: Array::make(count, frame), }
+    assert_true(invalid.try_to_json_string() is Err(_))
+  }
+  let large = { ..frame, inputs: Array::make(10000, 18446744073709551615UL), }
+  let valid = { ..t, frames: [large], }
+  assert_eq(
+    @moonbtor.parse_trace(valid.try_to_json_string().unwrap()).unwrap(),
+    valid,
+  )
+  let over = { ..t, frames: Array::make(5, large), }
+  assert_true(over.try_to_json_string() is Err(_))
+  let ports = { ..t, frames: [{ ..frame, state: Array::make(10001, 0UL), }], }
+  assert_true(ports.try_to_json_string() is Err(_))
+}

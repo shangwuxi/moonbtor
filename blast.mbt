@@ -17,7 +17,8 @@ fn Encoder::blast(
     "not" => a.map(x => -x)
     "neg" => self.neg_word(a)
     "inc" => self.add_word(a, constant_word(1UL, a.length()), -1)
-    "dec" => self.add_word(a, constant_word(mask(a.length()), a.length()), -1)
+    // Subtract one modulo 2^width: sign-extend -1, even beyond UInt64.
+    "dec" => self.add_word(a, Array::make(a.length(), 1), -1)
     "add" => self.add_word(a, b, -1)
     "sub" => self.add_word(a, b.map(x => -x), 1)
     "mul" => self.multiply(a, b)

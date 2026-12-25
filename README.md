@@ -10,10 +10,10 @@ MoonBTOR 是用 MoonBit 实现的 BTOR2 状态模型执行与有界验证库。�
 
 ## 安装与环境
 
-模块：[`shangwuxi/moonbtor@0.3.3`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.3)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc2+ca74ebe6d`、`moon` 和 `moonrun` `0.1.20261207`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
+模块：[`shangwuxi/moonbtor@0.3.4`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.4)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun` `0.1.20261218`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
 
 ```sh
-moon add shangwuxi/moonbtor@0.3.3
+moon add shangwuxi/moonbtor@0.3.4
 ```
 
 在消费者 `moon.pkg` 导入：
@@ -48,9 +48,10 @@ python tools/external_roundtrip.py js
 fn main {
   let source =
     "1 sort bitvec 2\n2 sort bitvec 1\n3 zero 1\n4 state 1 count\n5 init 1 4 3\n6 inc 1 4\n7 next 1 4 6\n8 constd 1 3\n9 eq 2 4 8\n10 bad 9 overflow"
-  let model = @moonbtor.parse(source).unwrap()
+  let limits = @moonbtor.ParseLimits::default()
+  let model = @moonbtor.parse(source, limits=limits).unwrap()
   match model.check(5).unwrap() {
-    Counterexample(trace) => println(trace.to_json_string())
+    Counterexample(trace) => println(trace.try_to_json_string().unwrap())
     BoundedSafe(k) => println("bounded safe through frame \{k}")
     Unknown(reason) => println(reason)
   }
@@ -75,7 +76,7 @@ fn main {
 
 ### 具体执行和类型
 
-- `parse(text)` / `parse_with_limits(text, limits)` 做语法、引用、位宽及 sort 检查，错误返回包含行号的 Diagnostic。
+- `parse(text)` / `parse(text, limits=limits)`（`limits` 可由 `@moonbtor.ParseLimits::default()` 创建）做语法、引用、位宽及 sort 检查，错误返回包含行号的 Diagnostic。
 - `typed_state_ports()` / `typed_input_ports()` 返回位宽、索引位宽、原节点 ID 和名称。普通位向量的 `index_width=0`。
 - `TypedFrame { state, inputs }` 中每个端口是一组低位优先 `Array[Bool]`；数组按无符号地址从小到大连接各元素，每元素低位在前。**完整表示全部地址，不抽样、不哈希近似。**
 - `observe_typed(frame)` 返回 outputs、next_state、bad、constraints_hold、fair 和 justice；`step_typed(frame, next_inputs, free_next)` 做同步更新。
@@ -100,13 +101,17 @@ SAT 文本必须包含一行 `s SATISFIABLE` 和以 `0` 结束的 `v` 赋值，�
 
 `Model::read_witness(text)` 读取 BTOR2 `sat` 见证，按零基序号解析 `b`/`j` 声明、`#` 状态帧、`@` 输入帧、二进制值和单层数组索引，并复核初值、同步转移、约束、bad 命中及 justice/fair lasso。`Model::write_witness(trace)` 为可重放的有限 bad 轨迹或 justice lasso 写出对应文本。省略的自由值以零补全，不会搜索缺失赋值；读取时也接受 `[*]` 数组默认值扩展（不属于基本索引语法，不能假设所有工具都接受）。嵌套数组可执行和编码，但单层 `[index] value` 记录不能表示嵌套端口；需要读写此类端口记录时会明确报错。
 
-`Trace.to_json_string()` / `parse_trace()` 使用项目的 JSON schema v1，仅支持非数组、至多 64 位的无符号标量。端口值是十进制字符串；`version` 必须精确等于 1，`bad_index` 必须是 0 至 10000 的整数，重放时还会核对属性是否存在。`1.0` 或 `10e-1` 与 1 等价，`1.00000000000000001` 不能靠浮点舍入成为 1。标量 `replay` 与有限 `replay_typed` 都拒绝含 fair 或 justice 的模型，请改用 `lasso_query` 和闭环轨迹。JSON 轨迹不替代 BTOR2 witness。
+标准见证可包含 `@0` 至 `@64`。带 justice 的见证隐含一条闭合边；转成 `TypedTrace` 时需在末尾追加循环起点帧。重放和写出允许这一个额外闭合帧，写出时会省略它。`lasso_query` 的搜索上限仍为 64 步。
+
+从 0.3.4 起，使用 `trace.try_to_json_string()` 导出轨迹，返回 `Result[String, Diagnostic]`，导出前检查属性序号、1 至 65 帧、每帧每类端口至多 10000 项及 1000000 字符上限。超出范围请保留原轨迹，或在模型支持时使用标准见证。旧的 `trace.to_json_string()` 是兼容用的未检查编码器，仅用于已确认符合格式上限的数据。
+
+`try_to_json_string()` / `parse_trace()` 使用项目的 JSON schema v1，仅支持非数组、至多 64 位的无符号标量。端口值是十进制字符串；`version` 必须精确等于 1，`bad_index` 必须是 0 至 10000 的整数，重放时还会核对属性是否存在。`1.0` 或 `10e-1` 与 1 等价，`1.00000000000000001` 不能靠浮点舍入成为 1。标量 `replay` 与有限 `replay_typed` 都拒绝含 fair 或 justice 的模型，请改用 `lasso_query` 和闭环轨迹。JSON 轨迹不替代 BTOR2 witness。
 
 ## 标准语义与运行边界
 
 非嵌套数组 sort、读/写、数组 ite/eq/neq、数组 init/next；标准模算术、比较、移位、拼接/切片/扩展、旋转、除余及全部溢出谓词均有具体执行和 CNF 实现。除零、带符号最小值溢出、srem 与 smod 符号差异按 SMT 位向量语义处理。
 
-默认解析位宽上限 4096，行长 16384；数组完整展平最多 1000000 位，运算估计最多 20000000 工作单位，另有节点、CNF、深度、DPLL 与 witness 文本/帧预算。大地址域/大乘除模型可解析但在执行或构建时明确拒绝。它们是资源保护，不是可求解规模承诺。浮点和无界证明尚未实现。详见[兼容矩阵](docs/compatibility.md)与[架构](docs/architecture.md)。
+默认解析位宽上限 4096，行长 16384；查询、重放和见证按全部帧累计节点展开位数（至多 1000000 位）与运算量（至多 20000000 工作单位）。乘法溢出检测按双倍操作数位宽估算；`observe_typed` 返回的输出副本另限合计 1000000 位，`step_typed` 只生成下一帧，不复制这些输出。另有节点、CNF、深度、DPLL 与 witness 文本/帧预算。大地址域/大乘除模型可解析但在执行或构建时明确拒绝。它们是资源保护，不是可求解规模承诺。浮点和无界证明尚未实现。详见[兼容矩阵](docs/compatibility.md)与[架构](docs/architecture.md)。
 
 ## 开发与验收
 

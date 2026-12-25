@@ -18,6 +18,7 @@ pub fn Model::replay(self : Model, trace : Trace) -> Result[Unit, Diagnostic] {
     if trace.bad_index < 0 || trace.bad_index >= self.bad.length() {
       fail(0, "bad property index out of range")
     }
+    self.check_frame_budget(trace.frames.length())
     let mut previous : Array[UInt64] = []
     for t = 0; t < trace.frames.length(); t = t + 1 {
       let values = self.values(trace.frames[t])
@@ -61,15 +62,13 @@ pub fn Model::step(
   free_next : Array[UInt64],
 ) -> Result[Frame, Diagnostic] {
   try {
-    let observation = match self.observe(frame) {
-      Ok(x) => x
-      Err(d) => raise Problem(d)
-    }
+    let values = self.values(frame)
+    let updates = self.next_sources()
     let state : Array[UInt64] = []
     let mut used = 0
-    for value in observation.next_state {
-      match value {
-        Some(v) => state.push(v)
+    for target in self.states {
+      match updates.get(target) {
+        Some(source) => state.push(values[source])
         None => {
           if used >= free_next.length() {
             fail(0, "missing nondeterministic next value")
@@ -82,9 +81,8 @@ pub fn Model::step(
     if used != free_next.length() {
       fail(0, "extra nondeterministic next values")
     }
-    let result : Frame = { state, inputs: next_inputs.copy(), }
-    ignore(self.values(result))
-    Ok(result)
+    ignore(self.values({ state, inputs: next_inputs, }))
+    Ok({ state, inputs: next_inputs.copy(), })
   } catch {
     Problem(d) => Err(d)
   }
