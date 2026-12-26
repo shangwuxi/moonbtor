@@ -3,8 +3,9 @@ import re
 
 
 def parse_export(text, *, max_variables):
-    lines = (line.strip() for line in text.splitlines())
-    rows = (line.split() for line in lines if line and not line.startswith('c'))
+    # Match MoonBit: only LF ends a comment. CR is whitespace, including in CRLF.
+    lines = (line.strip(' \t\r') for line in text.split('\n'))
+    rows = (re.split(r'[ \t\r]+', line) for line in lines if line and not line.startswith('c'))
     header = next(rows, [])
     if (len(header) != 4 or header[:2] != ['p', 'cnf'] or
             not all(re.fullmatch(r'[0-9]+', word) for word in header[2:])):

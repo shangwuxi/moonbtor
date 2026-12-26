@@ -22,6 +22,14 @@ class ExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no assignment'):
             external_roundtrip.solve_export('p cnf 0 1\n0')
 
+    def test_only_lf_ends_a_comment(self):
+        for separator in ('\r', '\v', '\f', '\x85', '\u2028', '\u2029'):
+            text = 'p cnf 1 1\nc note' + separator + '-1 0\n'
+            with self.subTest(separator=separator), self.assertRaisesRegex(ValueError, 'clauses'):
+                parse_export(text, max_variables=20)
+        self.assertEqual(parse_export('p cnf 1 1\nc note\r\n-1 0\r\n', max_variables=20),
+                         (1, [[-1]]))
+
     def test_bad_exports_are_not_solved(self):
         for text in ('', 'p sat 1 0', 'p cnf 1 0 extra', 'p cnf -1 0', 'p cnf 1 -1',
                      'p cnf 1 1', 'p cnf 1 0\n1 0', 'p cnf 1 1\n1', 'p cnf 1 1\n1 -1',
