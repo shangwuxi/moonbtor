@@ -10,10 +10,10 @@ MoonBTOR 是用 MoonBit 实现的 BTOR2 状态模型执行与有界验证库。�
 
 ## 安装与环境
 
-模块：[`shangwuxi/moonbtor@0.3.7`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.7)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun` `0.1.20261218`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
+模块：[`shangwuxi/moonbtor@0.3.8`](https://mooncakes.io/docs/shangwuxi/moonbtor@0.3.8)。本版验证环境为 `moonc` 和 `moonbitlang/core` `1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun` `0.1.20261218`。Linux x86-64 的 CI 安装脚本同时核对编译工具包与标准库的 SHA-256。
 
 ```sh
-moon add shangwuxi/moonbtor@0.3.7
+moon add shangwuxi/moonbtor@0.3.8
 ```
 
 在消费者 `moon.pkg` 导入：

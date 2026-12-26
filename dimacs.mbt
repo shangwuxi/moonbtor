@@ -36,6 +36,21 @@ fn dimacs_literal(
 }
 
 ///|
+// The leading c marks the entire line, even without a separating space.
+// Avoid splitting potentially long solver comments into individual tokens.
+fn dimacs_words(line : StringView) -> Array[String] {
+  for ch in line {
+    if ch != ' ' && ch != '\t' && ch != '\r' {
+      if ch == 'c' {
+        return []
+      }
+      return tokens(line.to_owned(), Disabled)
+    }
+  }
+  []
+}
+
+///|
 /// Import bounded DIMACS. Header is mandatory; comments start a whole line with c.
 /// Clauses may span lines. Declared counts, zero terminators and literal ranges are checked.
 pub fn parse_dimacs(
@@ -56,8 +71,8 @@ pub fn parse_dimacs(
     let mut line = 0
     for raw in text.split("\n") {
       line += 1
-      let words = tokens(raw.to_owned(), Disabled)
-      if words.is_empty() || words[0] == "c" {
+      let words = dimacs_words(raw)
+      if words.is_empty() {
         continue
       }
       if words[0] == "p" {
@@ -120,8 +135,8 @@ pub fn Formula::parse_assignment(
     let mut line = 0
     for raw in text.split("\n") {
       line += 1
-      let words = tokens(raw.to_owned(), Disabled)
-      if words.is_empty() || words[0] == "c" {
+      let words = dimacs_words(raw)
+      if words.is_empty() {
         continue
       }
       if words[0] == "s" {

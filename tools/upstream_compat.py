@@ -31,5 +31,9 @@ def main():
     license_data=api('contents/LICENSE.txt?ref='+REV)
     (dest/'upstream-LICENSE.txt').write_bytes(base64.b64decode(license_data['content']))
     (dest/'upstream-compat.json').write_text(json.dumps({'repository':'Boolector/btor2tools','revision':REV,'scope':'parser only','fixtures':report},indent=2),encoding='utf-8')
-    assert all(r['status']!='fail' for r in report)
+    failures = sum(r['status'] == 'fail' for r in report)
+    if failures:
+        raise SystemExit(f'{failures} upstream parser check(s) failed')
+    if not any(r['status'] == 'pass' for r in report):
+        raise SystemExit('No upstream parser checks ran')
 if __name__=='__main__':main()

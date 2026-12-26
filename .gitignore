@@ -3,3 +3,4 @@
 /.mooncakes/
 /.moon-lock
 *.zip
+/tools/__pycache__/

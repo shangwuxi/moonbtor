@@ -31,3 +31,27 @@ test "external assignments are complete unique terminated and satisfying" {
     assert_true(f.parse_assignment(bad) is Err(_))
   }
 }
+
+///|
+test "DIMACS accepts compact whole-line comments but not inline comments" {
+  let f = @moonbtor.parse_dimacs(
+    "c--------\r\np cnf 2 1\r\n1\r\n\tccomment\r\n-2 0\r\nc",
+  ).unwrap()
+  assert_eq(f.clause(0), Some([1, -2]))
+  assert_true(@moonbtor.parse_dimacs("p cnf 1 1\n1 0 c--------") is Err(_))
+  assert_true(@moonbtor.parse_dimacs("p cnf 1 1\n1\nc0") is Err(_))
+}
+
+///|
+test "SAT assignment skips compact comments without hiding missing or invalid values" {
+  let f = @moonbtor.parse_dimacs("p cnf 2 1\n1 -2 0").unwrap()
+  assert_eq(
+    f
+    .parse_assignment("c--------\ns SATISFIABLE\nv 1\ncstats\nv -2 0\ncend")
+    .unwrap(),
+    [false, true, false],
+  )
+  for bad in ["v 1 0\nc-2", "v -1 2 0\ncend", "v 1 -2 0 c--------"] {
+    assert_true(f.parse_assignment("s SATISFIABLE\n" + bad) is Err(_))
+  }
+}

@@ -4,19 +4,35 @@ The tiny fixture has <=20 variables; this is a correctness oracle, not a scalabl
 """
 from itertools import product
 from pathlib import Path
-import os,subprocess,sys
-root=Path(__file__).resolve().parents[1]
-target=sys.argv[1] if len(sys.argv)>1 else 'js'
-cmd=['moon','run','examples/export','--target',target,'--quiet']
-r=subprocess.run(cmd,cwd=str(root),check=True,stdout=subprocess.PIPE)
-lines=[x for x in r.stdout.decode('utf-8').splitlines() if x and not x.startswith('c')]
-header=lines.pop(0).split()
-assert header[:2]==['p','cnf']
-n,count=map(int,header[2:]);assert n<=20
-clauses=[[int(x) for x in line.split()[:-1]] for line in lines]
-assert count==len(clauses) and all(line.split()[-1]=='0' for line in lines)
-bits=next(a for a in product([False,True],repeat=n) if all(any(a[abs(l)-1]==(l>0) for l in c) for c in clauses))
-output='s SATISFIABLE\nv '+' '.join(str(i+1 if b else -(i+1)) for i,b in enumerate(bits))+' 0'
-env=os.environ.copy();env['MOONBTOR_ASSIGNMENT']=output
-subprocess.run(['moon','run','examples/external','--target',target,'--quiet'],cwd=str(root),env=env,check=True)
-print('independent external roundtrip: %d variables, %d clauses'%(n,count))
+import os
+import subprocess
+import sys
+
+from dimacs_export import parse_export
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def solve_export(text):
+    n, clauses = parse_export(text, max_variables=20)
+    for bits in product([False, True], repeat=n):
+        if all(any(bits[abs(lit) - 1] == (lit > 0) for lit in clause) for clause in clauses):
+            return bits, len(clauses)
+    raise ValueError('Expected a satisfiable DIMACS example, found no assignment')
+
+
+def main():
+    target = sys.argv[1] if len(sys.argv) > 1 else 'js'
+    cmd = ['moon', 'run', 'examples/export', '--target', target, '--quiet']
+    result = subprocess.run(cmd, cwd=ROOT, check=True, stdout=subprocess.PIPE)
+    bits, count = solve_export(result.stdout.decode('utf-8'))
+    values = ' '.join(str(i if bit else -i) for i, bit in enumerate(bits, 1))
+    env = os.environ.copy()
+    env['MOONBTOR_ASSIGNMENT'] = f's SATISFIABLE\nv {values} 0'
+    subprocess.run(['moon', 'run', 'examples/external', '--target', target, '--quiet'],
+                   cwd=ROOT, env=env, check=True)
+    print(f'independent external roundtrip: {len(bits)} variables, {count} clauses')
+
+
+if __name__ == '__main__':
+    main()
